@@ -24,7 +24,7 @@ Transcrição: Whisper large-v3-turbo via Groq. Download de links: yt-dlp.
    - **Instance Type:** Free
 4. Em **Environment Variables**, adicione:
    - `GROQ_API_KEY` = a chave do passo 1
-   - `SENHA` = uma senha só sua. Sem ela o site não funciona, e assim estranhos não gastam o seu limite do Groq.
+   - `SENHA` (opcional) = se existir, o site pede essa senha antes de transcrever.
 5. Clique em **Deploy**. Em uns 5 minutos aparece o endereço do site, algo como `https://transcritor-xxxx.onrender.com`.
 
 No plano grátis, o site "dorme" depois de 15 min sem uso. Quando você abrir de novo, ele leva uns 50 segundos para acordar.

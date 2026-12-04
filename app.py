@@ -96,9 +96,7 @@ def transcrever(parte, idioma):
 
 @app.post("/transcrever")
 def rota_transcrever():
-    if not SENHA:
-        return jsonify(erro="Falta configurar a SENHA do site (variável SENHA)."), 500
-    if request.headers.get("X-Senha", "") != SENHA:
+    if SENHA and request.headers.get("X-Senha", "") != SENHA:
         return jsonify(erro="Senha errada."), 401
     if not GROQ_KEY:
         return jsonify(erro="Falta configurar a chave do Groq (GROQ_API_KEY) no site."), 500
