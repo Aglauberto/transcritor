@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transcritor</title>
+<style>
+  :root { --bg:#f6f6f4; --card:#fff; --tx:#1d1d1b; --mut:#6b6b66; --ac:#1d1d1b; --bd:#e3e3df; --err:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--tx); }
+  main { max-width:720px; margin:0 auto; padding:40px 20px; }
+  h1 { font-size:28px; margin:0 0 4px; }
+  p.sub { color:var(--mut); margin:0 0 28px; }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:14px; padding:22px; margin-bottom:16px; }
+  label { display:block; font-weight:600; margin-bottom:8px; }
+  input[type=url], input[type=password], select { width:100%; padding:12px; border:1px solid var(--bd); border-radius:10px; font:inherit; background:#fff; }
+  .drop { border:2px dashed var(--bd); border-radius:12px; padding:26px; text-align:center; color:var(--mut); cursor:pointer; }
+  .drop.on { border-color:var(--ac); color:var(--tx); }
+  .ou { text-align:center; color:var(--mut); margin:14px 0; font-size:14px; }
+  .linha { display:flex; gap:12px; align-items:end; }
+  .linha > div { flex:1; }
+  button { font:inherit; font-weight:600; border:0; border-radius:10px; padding:12px 20px; cursor:pointer; background:var(--ac); color:#fff; }
+  button:disabled { opacity:.5; cursor:wait; }
+  button.sec { background:#fff; color:var(--tx); border:1px solid var(--bd); }
+  #status { color:var(--mut); margin-top:12px; min-height:24px; }
+  #status.err { color:var(--err); }
+  textarea { width:100%; min-height:300px; padding:14px; border:1px solid var(--bd); border-radius:10px; font:inherit; resize:vertical; }
+  .topo { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .hide { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Transcritor</h1>
+  <p class="sub">Envie um vídeo ou áudio, ou cole um link. Nada fica guardado.</p>
+
+  <div class="card">
+    <div id="boxSenha" class="hide" style="margin-bottom:16px">
+      <label for="senha">Senha do site</label>
+      <input id="senha" type="password" autocomplete="current-password">
+    </div>
+
+    <label>Arquivo</label>
+    <div id="drop" class="drop">Arraste o arquivo aqui ou clique para escolher</div>
+    <input id="arquivo" type="file" accept="video/*,audio/*" class="hide">
+
+    <div class="ou">ou</div>
+
+    <label for="link">Link (TikTok, Instagram, YouTube...)</label>
+    <input id="link" type="url" placeholder="https://...">
+
+    <div class="linha" style="margin-top:16px">
+      <div>
+        <label for="idioma">Idioma</label>
+        <select id="idioma">
+          <option value="pt">Português</option>
+          <option value="">Detectar sozinho</option>
+          <option value="en">Inglês</option>
+          <option value="es">Espanhol</option>
+        </select>
+      </div>
+      <button id="ir">Transcrever</button>
+    </div>
+    <div id="status"></div>
+  </div>
+
+  <div id="saida" class="card hide">
+    <div class="topo">
+      <strong>Texto</strong>
+      <button id="copiar" class="sec">Copiar</button>
+    </div>
+    <textarea id="texto"></textarea>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let arquivo = null;
+
+fetch("config").then(r => r.json()).then(c => {
+  if (c.precisa_senha) { $("boxSenha").classList.remove("hide"); try { $("senha").value = localStorage.getItem("senha") || ""; } catch {} }
+});
+
+const drop = $("drop");
+drop.onclick = () => $("arquivo").click();
+$("arquivo").onchange = e => escolher(e.target.files[0]);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("on"); };
+drop.ondragleave = () => drop.classList.remove("on");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("on"); escolher(e.dataTransfer.files[0]); };
+
+function escolher(f) {
+  if (!f) return;
+  arquivo = f; $("link").value = "";
+  drop.textContent = f.name + " (" + (f.size / 1048576).toFixed(1) + " MB)";
+  drop.classList.add("on");
+}
+$("link").oninput = () => { if ($("link").value) { arquivo = null; drop.textContent = "Arraste o arquivo aqui ou clique para escolher"; drop.classList.remove("on"); } };
+
+function status(msg, erro) { $("status").textContent = msg; $("status").className = erro ? "err" : ""; }
+
+$("ir").onclick = async () => {
+  const link = $("link").value.trim();
+  if (!arquivo && !link) return status("Escolha um arquivo ou cole um link.", true);
+  const fd = new FormData();
+  if (arquivo) fd.append("arquivo", arquivo); else fd.append("link", link);
+  fd.append("idioma", $("idioma").value);
+  const senha = $("senha").value;
+  if (senha) { try { localStorage.setItem("senha", senha); } catch {} }
+
+  $("ir").disabled = true;
+  status(arquivo ? "Enviando e transcrevendo..." : "Baixando o vídeo e transcrevendo...");
+  const t0 = Date.now();
+  const relogio = setInterval(() => status(($("status").textContent.split(" (")[0]) + " (" + Math.round((Date.now() - t0) / 1000) + "s)"), 1000);
+  try {
+    const r = await fetch("transcrever", { method: "POST", body: fd, headers: { "X-Senha": senha } });
+    let j; try { j = await r.json(); } catch { j = { erro: "O servidor não respondeu (" + r.status + "). Tente de novo." }; }
+    if (j.erro) throw new Error(j.erro);
+    $("texto").value = j.texto || "(sem fala detectada)";
+    $("saida").classList.remove("hide");
+    status("Pronto.");
+  } catch (e) {
+    status(e.message, true);
+  } finally {
+    clearInterval(relogio); $("ir").disabled = false;
+  }
+};
+
+$("copiar").onclick = async () => {
+  try { await navigator.clipboard.writeText($("texto").value); }
+  catch { $("texto").select(); document.execCommand("copy"); }
+  $("copiar").textContent = "Copiado!";
+  setTimeout(() => $("copiar").textContent = "Copiar", 1500);
+};
+</script>
+</body>
+</html>
