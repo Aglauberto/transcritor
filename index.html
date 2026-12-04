@@ -29,6 +29,12 @@
   .topo { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
   .hide { display:none; }
   .logo { display:block; width:150px; height:auto; margin:0 0 28px; }
+  .grav { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .grav.hide { display:none; }
+  .grav button.sec { flex:1; min-width:160px; }
+  #gravTempo { font-variant-numeric:tabular-nums; font-weight:600; margin-right:auto; }
+  .rec { width:12px; height:12px; border-radius:50%; background:#d93025; animation:pisca 1s infinite; }
+  @keyframes pisca { 50% { opacity:.25; } }
   .atalhos { text-align:center; margin-top:24px; }
   .atalhos a { display:inline-block; font-size:13px; color:var(--mut); text-decoration:none; border:1px solid var(--bd); border-radius:999px; padding:6px 14px; background:#fff; }
   .atalhos a:hover { color:var(--ac); border-color:var(--ac); }
@@ -39,7 +45,7 @@
 <main>
   <img class="logo" src="logo.png" alt="Inédita Marketing">
   <h1>Transcritor</h1>
-  <p class="sub">Envie um vídeo ou áudio, ou cole um link. Nada fica guardado.</p>
+  <p class="sub">Envie um vídeo ou áudio, grave na hora ou cole um link. Nada fica guardado.</p>
 
   <div class="card">
     <div id="boxSenha" class="hide" style="margin-bottom:16px">
@@ -50,6 +56,19 @@
     <label>Arquivo</label>
     <div id="drop" class="drop">Arraste o arquivo aqui ou clique para escolher</div>
     <input id="arquivo" type="file" accept="video/*,audio/*" class="hide">
+
+    <div class="ou">ou</div>
+
+    <label>Gravar</label>
+    <div id="gravBotoes" class="grav">
+      <button id="gravMic" class="sec" type="button">🎙️ Microfone</button>
+      <button id="gravPc" class="sec" type="button">🔊 Som do computador</button>
+    </div>
+    <div id="gravando" class="grav hide">
+      <span class="rec"></span><span id="gravTempo">0:00</span>
+      <button id="gravParar" type="button">Parar e transcrever</button>
+      <button id="gravCancelar" class="sec" type="button">Cancelar</button>
+    </div>
 
     <div class="ou">ou</div>
 
@@ -107,6 +126,70 @@ function escolher(f) {
   drop.classList.add("on");
 }
 $("link").oninput = () => { if ($("link").value) { arquivo = null; drop.textContent = "Arraste o arquivo aqui ou clique para escolher"; drop.classList.remove("on"); } };
+
+// ---------- Gravação ----------
+let gravador = null, fluxos = [], pedacos = [], cancelado = false, gravRelogio = null;
+if (!navigator.mediaDevices?.getDisplayMedia) $("gravPc").classList.add("hide"); // celular não tem
+
+function tipoAudio() {
+  for (const t of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"])
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return t;
+  return "";
+}
+
+async function gravar(origem) {
+  try {
+    let stream;
+    if (origem === "mic") {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      fluxos = [stream];
+    } else {
+      const tela = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      fluxos = [tela];
+      const faixas = tela.getAudioTracks();
+      if (!faixas.length) {
+        tela.getTracks().forEach(t => t.stop());
+        return status("Nenhum som foi compartilhado. Escolha 'Tela inteira' ou a aba e marque 'Compartilhar áudio'.", true);
+      }
+      stream = new MediaStream(faixas);
+      faixas[0].onended = () => gravador && gravador.state === "recording" && gravador.stop();
+    }
+    const tipo = tipoAudio();
+    gravador = new MediaRecorder(stream, tipo ? { mimeType: tipo } : undefined);
+    pedacos = []; cancelado = false;
+    gravador.ondataavailable = e => e.data.size && pedacos.push(e.data);
+    gravador.onstop = fimGravacao;
+    gravador.start(1000);
+
+    $("gravBotoes").classList.add("hide"); $("gravando").classList.remove("hide");
+    const t0 = Date.now();
+    $("gravTempo").textContent = "0:00";
+    gravRelogio = setInterval(() => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      $("gravTempo").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    }, 500);
+    status(origem === "mic" ? "Gravando pelo microfone..." : "Gravando o som do computador...");
+  } catch (e) {
+    status(e.name === "NotAllowedError" ? "Permissão negada. Libere o microfone/compartilhamento no cadeado da barra de endereço." : "Não consegui gravar: " + e.message, true);
+  }
+}
+
+function fimGravacao() {
+  clearInterval(gravRelogio);
+  fluxos.forEach(s => s.getTracks().forEach(t => t.stop()));
+  $("gravando").classList.add("hide"); $("gravBotoes").classList.remove("hide");
+  if (cancelado || !pedacos.length) return status("Gravação cancelada.");
+  const tipo = gravador.mimeType || "audio/webm";
+  const ext = tipo.includes("mp4") ? ".m4a" : tipo.includes("ogg") ? ".ogg" : ".webm";
+  const blob = new Blob(pedacos, { type: tipo });
+  escolher(new File([blob], "gravacao-" + $("gravTempo").textContent.replace(":", "m") + "s" + ext, { type: tipo }));
+  $("ir").click();
+}
+
+$("gravMic").onclick = () => gravar("mic");
+$("gravPc").onclick = () => gravar("pc");
+$("gravParar").onclick = () => gravador && gravador.stop();
+$("gravCancelar").onclick = () => { cancelado = true; gravador && gravador.stop(); };
 
 function status(msg, erro) { $("status").textContent = msg; $("status").className = erro ? "err" : ""; }
 
