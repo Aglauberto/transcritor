@@ -1,6 +1,6 @@
 # Transcritor
 
-Site simples: recebe um vídeo/áudio (arquivo ou link), devolve o texto para copiar. Nada fica guardado.
+Site simples: recebe um vídeo/áudio (arquivo ou link), devolve o texto para copiar. Depois de transcrever, dá para baixar o vídeo (links) ou só o áudio em MP3; os arquivos são apagados em 30 minutos.
 Transcrição: Whisper large-v3-turbo via Groq. Download de links: yt-dlp.
 
 ## Como publicar (Render, grátis)

@@ -38,6 +38,11 @@
   .atalhos { text-align:center; margin-top:24px; }
   .atalhos a { display:inline-block; font-size:13px; color:var(--mut); text-decoration:none; border:1px solid var(--bd); border-radius:999px; padding:6px 14px; background:#fff; }
   .atalhos a:hover { color:var(--ac); border-color:var(--ac); }
+  .baixar { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; padding-top:14px; border-top:1px solid var(--bd); align-items:center; }
+  .baixar a { font-weight:600; text-decoration:none; color:var(--tx); border:1px solid var(--bd); border-radius:10px; padding:10px 16px; background:#fff; }
+  .baixar a:hover { color:var(--ac); border-color:var(--ac); }
+  .baixar.hide { display:none; }
+  .baixar small { color:var(--mut); flex-basis:100%; }
   footer { text-align:center; color:var(--mut); font-size:13px; margin-top:32px; }
 </style>
 </head>
@@ -45,7 +50,7 @@
 <main>
   <img class="logo" src="logo.png" alt="Inédita Marketing">
   <h1>Transcritor</h1>
-  <p class="sub">Envie um vídeo ou áudio, grave na hora ou cole um link. Nada fica guardado.</p>
+  <p class="sub">Envie um vídeo ou áudio, grave na hora ou cole um link. Nada fica guardado por mais de 30 minutos.</p>
 
   <div class="card">
     <div id="boxSenha" class="hide" style="margin-bottom:16px">
@@ -96,6 +101,11 @@
       <button id="copiar" class="sec">Copiar</button>
     </div>
     <textarea id="texto"></textarea>
+    <div id="baixar" class="baixar hide">
+      <a id="baixarVideo" href="#" download>⬇ Baixar vídeo</a>
+      <a id="baixarAudio" href="#" download>⬇ Baixar só o áudio (MP3)</a>
+      <small>Opcional. Fica disponível por 30 minutos.</small>
+    </div>
   </div>
 
   <div class="atalhos"><a href="https://www.instagram.com/" target="_blank" rel="noopener">Abrir Instagram ↗</a></div>
@@ -203,6 +213,7 @@ $("ir").onclick = async () => {
   if (senha) { try { localStorage.setItem("senha", senha); } catch {} }
 
   $("ir").disabled = true;
+  $("baixar").classList.add("hide");
   status(arquivo ? "Enviando e transcrevendo..." : "Baixando o vídeo e transcrevendo...");
   const t0 = Date.now();
   const relogio = setInterval(() => status(($("status").textContent.split(" (")[0]) + " (" + Math.round((Date.now() - t0) / 1000) + "s)"), 1000);
@@ -212,6 +223,12 @@ $("ir").onclick = async () => {
     if (j.erro) throw new Error(j.erro);
     $("texto").value = j.texto || "(sem fala detectada)";
     $("saida").classList.remove("hide");
+    if (j.id) {
+      $("baixarVideo").href = "baixar/" + j.id + "/video";
+      $("baixarAudio").href = "baixar/" + j.id + "/audio";
+      $("baixarVideo").classList.toggle("hide", !j.video);
+      $("baixar").classList.remove("hide");
+    } else $("baixar").classList.add("hide");
     status("Pronto.");
   } catch (e) {
     status(e.message, true);
