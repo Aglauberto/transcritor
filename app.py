@@ -28,6 +28,11 @@ def pagina():
     return send_file(os.path.join(os.path.dirname(__file__), "index.html"))
 
 
+@app.get("/logo.png")
+def logo():
+    return send_file(os.path.join(os.path.dirname(__file__), "logo.png"), max_age=86400)
+
+
 @app.get("/config")
 def config():
     return jsonify(precisa_senha=bool(SENHA))

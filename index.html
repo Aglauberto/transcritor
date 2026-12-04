@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Transcritor</title>
 <style>
-  :root { --bg:#f6f6f4; --card:#fff; --tx:#1d1d1b; --mut:#6b6b66; --ac:#1d1d1b; --bd:#e3e3df; --err:#b3261e; }
+  :root { --bg:#f6f6f4; --card:#fff; --tx:#1d1d1b; --mut:#6b6b66; --ac:#4b3c8e; --bd:#e3e3df; --err:#b3261e; }
   * { box-sizing:border-box; }
   body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--tx); }
   main { max-width:720px; margin:0 auto; padding:40px 20px; }
@@ -27,10 +27,13 @@
   textarea { width:100%; min-height:300px; padding:14px; border:1px solid var(--bd); border-radius:10px; font:inherit; resize:vertical; }
   .topo { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
   .hide { display:none; }
+  .logo { display:block; width:150px; height:auto; margin:0 0 28px; }
+  footer { text-align:center; color:var(--mut); font-size:13px; margin-top:32px; }
 </style>
 </head>
 <body>
 <main>
+  <img class="logo" src="logo.png" alt="Inédita Marketing">
   <h1>Transcritor</h1>
   <p class="sub">Envie um vídeo ou áudio, ou cole um link. Nada fica guardado.</p>
 
@@ -71,10 +74,13 @@
     </div>
     <textarea id="texto"></textarea>
   </div>
+
+  <footer>© <span id="ano">2026</span> Inédita Marketing. Todos os direitos reservados.</footer>
 </main>
 
 <script>
 const $ = id => document.getElementById(id);
+$("ano").textContent = new Date().getFullYear();
 let arquivo = null;
 
 fetch("config").then(r => r.json()).then(c => {
