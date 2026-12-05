@@ -47,11 +47,11 @@ def config():
     return jsonify(precisa_senha=bool(SENHA))
 
 
-def baixar_link(url, pasta):
+def baixar_link(url, pasta, formato=FORMATO_VIDEO, prefixo="midia"):
     """Baixa o vídeo (até 1080p, mp4). Devolve (caminho, título)."""
-    cmd = ["yt-dlp", "-f", FORMATO_VIDEO, "--merge-output-format", "mp4",
+    cmd = ["yt-dlp", "-f", formato, "--merge-output-format", "mp4",
            "--no-playlist", "--no-progress", "--no-simulate", "--print", "after_move:%(title)s",
-           "-o", os.path.join(pasta, "midia.%(ext)s"), url]
+           "-o", os.path.join(pasta, prefixo + ".%(ext)s"), url]
     if COOKIES:
         cookie_path = os.path.join(pasta, "cookies.txt")
         with open(cookie_path, "w", encoding="utf-8") as f:
@@ -65,7 +65,7 @@ def baixar_link(url, pasta):
                 os.remove(os.path.join(pasta, "cookies.txt"))
             except OSError:
                 pass
-    arquivos = [a for a in glob.glob(os.path.join(pasta, "midia.*")) if not a.endswith((".part", ".ytdl"))]
+    arquivos = [a for a in glob.glob(os.path.join(pasta, prefixo + ".*")) if not a.endswith((".part", ".ytdl"))]
     if r.returncode != 0 or not arquivos:
         err = (r.stderr or "").lower()
         if "youtu" in url and ("sign in" in err or "bot" in err):
@@ -80,6 +80,37 @@ def baixar_link(url, pasta):
         raise ErroAmigavel("Não consegui baixar esse link (" + ultima[0][:200] + "). Baixe o vídeo e envie o arquivo aqui.")
     titulo = ((r.stdout or "").strip().splitlines() or [""])[-1]
     return max(arquivos, key=os.path.getsize), titulo
+
+
+def tem_faixa(arquivo, tipo):
+    """tipo 'a' = som, 'v' = imagem."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", tipo,
+                        "-show_entries", "stream=index", "-of", "csv=p=0", arquivo],
+                       capture_output=True, text=True, timeout=60)
+    return bool(r.stdout.strip())
+
+
+def garantir_audio(url, pasta, video):
+    """Se o vídeo veio mudo (formato só de imagem), baixa o som à parte e junta."""
+    if tem_faixa(video, "a"):
+        return video
+    try:
+        som, _ = baixar_link(url, pasta, "ba/b", "som")
+    except ErroAmigavel:
+        raise ErroAmigavel("Esse vídeo veio sem som e não consegui baixar o áudio dele.")
+    if not tem_faixa(som, "a"):
+        raise ErroAmigavel("Esse vídeo não tem som.")
+    junto = os.path.join(pasta, "final.mp4")
+    for codec in (["-c", "copy"], ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k"]):
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", video, "-i", som,
+                            "-map", "0:v:0", "-map", "1:a:0", "-shortest", *codec, junto],
+                           capture_output=True, text=True, timeout=600)
+        if r.returncode == 0:
+            os.remove(video)
+            os.remove(som)
+            return junto
+    os.remove(video)
+    return som   # não deu para juntar: fica pelo menos o som
 
 
 def nome_limpo(texto):
@@ -159,17 +190,30 @@ def rota_transcrever():
             tem_video = False   # o vídeo enviado já é seu: só oferece o áudio
         elif link.startswith("http"):
             entrada, titulo = baixar_link(link, pasta)
+            entrada = garantir_audio(link, pasta, entrada)
             nome = nome_limpo(titulo)
-            tem_video = True
+            tem_video = tem_faixa(entrada, "v")
         else:
             return jsonify(erro="Envie um arquivo ou cole um link."), 400
 
         partes = extrair_audio(entrada, trechos)
-        textos = [transcrever(p, idioma) for p in partes]
+        # Daqui em diante o arquivo já está aqui: mesmo se a transcrição falhar,
+        # ele fica disponível para baixar (ex.: Reels só com música).
         with open(os.path.join(pasta, "info.json"), "w", encoding="utf-8") as f:
             json.dump({"entrada": os.path.basename(entrada), "nome": nome}, f)
         deu_certo = True
-        return jsonify(texto="\n\n".join(t for t in textos if t), id=pid, video=tem_video)
+        aviso = ""
+        try:
+            texto = "\n\n".join(t for t in (transcrever(p, idioma) for p in partes) if t)
+        except ErroAmigavel as e:
+            texto, aviso = "", str(e)
+        except requests.RequestException:
+            texto, aviso = "", "Não consegui falar com o Groq agora."
+        if not texto and not aviso:
+            aviso = "Não foi detectada fala (pode ser só música)."
+        if aviso:
+            aviso += " O vídeo e o áudio estão aqui para baixar, se quiser."
+        return jsonify(texto=texto, aviso=aviso, id=pid, video=tem_video)
     except ErroAmigavel as e:
         return jsonify(erro=str(e)), 422
     except requests.RequestException:

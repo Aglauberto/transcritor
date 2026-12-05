@@ -226,7 +226,7 @@ $("ir").onclick = async () => {
       $("baixarVideo").classList.toggle("hide", !j.video);
       $("baixarAudio").classList.remove("hide");
     }
-    status("Pronto.");
+    if (j.aviso) status(j.aviso, true); else status("Pronto.");
   } catch (e) {
     status(e.message, true);
   } finally {
